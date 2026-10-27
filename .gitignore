@@ -1,0 +1,5 @@
+# Made by voice\setup.ps1
+voice/.venv/
+voice/models/
+__pycache__/
+*.pyc
