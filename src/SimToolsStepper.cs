@@ -23,6 +23,7 @@ namespace FulcrumSimTools
             new("Shift + wheel", "Hand depth", Array.Empty<Key>()),
             new("Shift + L-press", "Pinch (hold to grab)", Array.Empty<Key>()),
             new("M-click / Home", "Reset view, zoom and hand", new[] { Key.MouseCenter, Key.Home }),
+            new("Drag HEIGHT slider", "Content origin up / down", Array.Empty<Key>()),
         };
 
         public static readonly Binding[] Actions =
@@ -63,7 +64,8 @@ namespace FulcrumSimTools
                 return false;
             }
 
-            _overlay = new HelpOverlay(() => _flycam.Fov, () => _flycam.Describe() + "  " + _hand.Describe());
+            _overlay = new HelpOverlay(() => _flycam.Fov, () => _flycam.Describe() + "  " + _hand.Describe(),
+                                       () => OriginHeight.Value, h => OriginHeight.Value = h, OriginHeight.Min, OriginHeight.Max);
             SimVoice.FollowLog();
             SimToolsBootstrap.Log("attached (FLEET_SIM=1): flycam, mouse toggle (M), shortcut menu (H), action keys -> "
                                   + OperatorApi.BaseUrl + "/api/action, thread " + Environment.CurrentManagedThreadId);
@@ -103,7 +105,9 @@ namespace FulcrumSimTools
             bool overMenu = _overlay != null && StereoKit.Input.Mouse.available && _overlay.Covers(StereoKit.Input.Mouse.pos);
             bool handHeld = Keys.Held(Key.Shift);
             _hand.Step(handHeld, wheel: !overMenu);
-            _flycam.Step(wheel: !overMenu && !handHeld, leftButton: !handHeld);
+            // A press on the HEIGHT slider drags it, not the look.
+            bool onSlider = _overlay != null && StereoKit.Input.Mouse.available && _overlay.GrabsLeftButton(StereoKit.Input.Mouse.pos);
+            _flycam.Step(wheel: !overMenu && !handHeld, leftButton: !handHeld && !onSlider);
             if (_wasMoving && !moving) SimToolsBootstrap.Log("camera " + _flycam.Describe());
             _wasMoving = moving;
 

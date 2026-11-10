@@ -24,9 +24,10 @@ On attach the window moves to the primary monitor's work area and takes focus.
 | Right-drag, or left-drag past 5 px | Look |
 | Wheel | Zoom |
 | Hold Shift | Fake right hand on the mouse (see Fake hand) |
-| Shift + wheel | Hand farther or nearer |
+| Shift + wheel | Hand farther or nearer (a plain wheel only zooms) |
 | Shift + left press | Pinch; hold and move the mouse to drag what it grabbed |
-| Middle click / Home | Everything back to the start: position, look, zoom, hand at 0.45 m |
+| Middle click / Home | Everything back to the start: position, look, zoom, hand at 0.45 m (the HEIGHT slider stays) |
+| Drag the HEIGHT slider (right edge) | Raises or lowers the app's head-locked content, -0.75 to +0.75 m, for an app that reads AppContext `Fulcrum.Simulator.OriginHeight` (RivetTips does). `SIM_TOOLS_HEIGHT` sets the first value |
 | Left click (no drag) / X | `SelectResource` (gazed tile) |
 | N / PageDown | `NextStep` |
 | B / PageUp | `PrevStep` |

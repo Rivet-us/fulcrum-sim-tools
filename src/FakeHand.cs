@@ -1,6 +1,8 @@
 // Shift-held simulated hand, after MRTK3's input simulation: the hand follows the mouse, the wheel
 // moves it toward / away from the camera, and a left press pinches, or pokes forward when the app
-// asks for that (AppContext "Fulcrum.Simulator.HandPress" = "poke").
+// asks for that (AppContext "Fulcrum.Simulator.HandPress" = "poke"). An app that sets that key at all
+// gets this as its only hand: with Shift up it is parked out of reach, so StereoKit's own mouse hand
+// (which the plain wheel would push in and out) never stands in for it.
 using System;
 using StereoKit;
 using SkInput = StereoKit.Input;
@@ -65,15 +67,23 @@ namespace FulcrumSimTools
 
         private static bool PokeStyle => AppContext.GetData(PressStyleKey) as string == "poke";
 
+        /// <summary>The app asked how the hand should press, so it reads hands: give it only this one.</summary>
+        private static bool OwnsHand => AppContext.GetData(PressStyleKey) is string;
+
+        private static readonly Vec3 ParkedAt = new(0f, -1000f, 0f);
+        private bool _parked;
+
         /// <summary>Drives the hand while <paramref name="held"/>; clears the override on release.</summary>
         /// <param name="wheel">False while the wheel belongs to something else (the menu's list).</param>
         public void Step(bool held, bool wheel)
         {
             if (!held || !SkInput.Mouse.available)
             {
-                if (Active) Release(held ? "mouse left the window" : "Shift up");
+                if (OwnsHand) Park(held ? "mouse left the window" : "Shift up");
+                else if (Active) Release(held ? "mouse left the window" : "Shift up");
                 return;
             }
+            _parked = false;
             if (!Active)
             {
                 Active = true;
@@ -112,14 +122,28 @@ namespace FulcrumSimTools
             SkInput.HandOverride(Side, _joints);
         }
 
+        /// <summary>Holds the hand far out of reach, open, so nothing reads StereoKit's mouse hand instead.</summary>
+        private void Park(string why)
+        {
+            if (_parked) return;
+            _parked = true;
+            Active = false;
+            _pinch = _push = 0f;
+            BuildPalmSpace(0f);
+            for (int i = 0; i < _joints.Length; i++) _joints[i].position += ParkedAt;
+            SkInput.HandOverride(Side, _joints);
+            SimToolsBootstrap.Log($"hand: parked ({why})");
+        }
+
         /// <summary>Back to the starting depth.</summary>
         public void ResetDepth() => _depth = StartDepth;
 
         public void Release(string why = "shutdown")
         {
-            if (!Active) return;
+            if (!Active && !_parked) return;
             SkInput.HandClearOverride(Side);
             Active = false;
+            _parked = false;
             SimToolsBootstrap.Log($"hand: off ({why})");
         }
 
