@@ -27,7 +27,7 @@ On attach the window moves to the primary monitor's work area and takes focus.
 | Shift + wheel | Hand farther or nearer (a plain wheel only zooms) |
 | Shift + left press | Pinch; hold and move the mouse to drag what it grabbed |
 | Middle click / Home | Everything back to the start: position, look, zoom, hand at 0.45 m (the HEIGHT slider stays) |
-| Drag the HEIGHT slider (right edge) | Raises or lowers the app's head-locked content, -0.75 to +0.75 m, for an app that reads AppContext `Fulcrum.Simulator.OriginHeight` (RivetTips does). `SIM_TOOLS_HEIGHT` sets the first value |
+| Drag the HEIGHT slider (in the menu, above the mic) | Slides the rendered image up or down, up to 40% of the window, with no change of perspective (an off-axis render, `src\ImageShiftView.cs`). `SIM_TOOLS_HEIGHT` sets the first value, as a fraction |
 | Left click (no drag) / X | `SelectResource` (gazed tile) |
 | N / PageDown | `NextStep` |
 | B / PageUp | `PrevStep` |
@@ -129,3 +129,16 @@ already on for desktop apps.
 
 `listen.py` also runs on its own:
 `voice\.venv\Scripts\python.exe voice\listen.py --commands <catalogue> --model voice\models\vosk-model-small-en-us-0.15`.
+
+## Menu shader
+
+The menu is pinned to the window (`src\MenuScreen.cs`): it renders offscreen from a fixed camera
+and `shaders\screen_quad.hlsl` lays that texture over the window, so turning the camera cannot move
+it. The compiled `shaders\screen_quad.hlsl.sks` is checked in; after editing the HLSL, rebuild it:
+
+```powershell
+$sk = "$env:USERPROFILE\.nuget\packages\stereokit\0.4.0-preview.3515\tools"
+& "$sk\skshaderc\win32_x64\skshaderc.exe" -e -i "$sk\include" -o shaders shaders\screen_quad.hlsl
+```
+
+Without the .sks the menu falls back to drawing in the world, before the head.

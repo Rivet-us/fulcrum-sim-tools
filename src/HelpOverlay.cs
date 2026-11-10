@@ -34,11 +34,12 @@ namespace FulcrumSimTools
         private static readonly Color Faint = new(0.45f, 0.44f, 0.42f, 1f);
 
         private readonly Func<float> _fov;
+        private readonly MenuScreen _screen;
+        private RenderLayer _layer = RenderLayer.Layer0;
         private readonly Func<float> _height;
         private readonly Action<float> _setHeight;
         private readonly float _minHeight, _maxHeight;
         private (float L, float T, float R, float B) _sliderRect = (-1f, -1f, -1f, -1f);
-        private (float L, float T, float R, float B) _trackRect = (-1f, -1f, -1f, -1f);
         private bool _dragging;
         private readonly Func<string> _camera;
         private readonly Material _panelMat;
@@ -71,6 +72,7 @@ namespace FulcrumSimTools
                            Func<float> height, Action<float> setHeight, float minHeight, float maxHeight)
         {
             _fov = fov;
+            _screen = new MenuScreen();
             _height = height;
             _setHeight = setHeight;
             _minHeight = minHeight;
@@ -129,7 +131,8 @@ namespace FulcrumSimTools
         {
             if (Keys.Pressed(StereoKit.Key.H)) Visible = !Visible;
             _hits.Clear();
-            if (!Visible) { _panelRect = _sliderRect = (-1f, -1f, -1f, -1f); _dragging = false; return; }
+            _sliderRect = (-1f, -1f, -1f, -1f);
+            if (!Visible) { _panelRect = (-1f, -1f, -1f, -1f); _dragging = false; return; }
 
             _halfY = Distance * MathF.Tan(_fov() * MathF.PI / 360f);
             float aspect = SK.System.displayHeight > 0 ? (float)SK.System.displayWidth / SK.System.displayHeight : 1.5f;
@@ -142,12 +145,16 @@ namespace FulcrumSimTools
             if (MathF.Abs(charH - _styleHeight) > 0.00001f)
             {
                 _style = Text.MakeStyle(Font.Default, charH, _fontMat, Color.White);
+                _style.RenderLayer = _screen.On ? MenuScreen.Layer : RenderLayer.Layer0;
                 _styleHeight = charH;
             }
 
+            // CAMERA, then the HEIGHT slider, then the rest: high enough to stay in a short window.
+            var camCaps = new StringBuilder();
+            var camLabels = new StringBuilder();
+            Section(camCaps, camLabels, "CAMERA", SimToolsStepper.Camera);
             var caps = new StringBuilder();
             var labels = new StringBuilder();
-            Section(caps, labels, "CAMERA", SimToolsStepper.Camera);
             Section(caps, labels, "OPERATOR (POST /api/action)", SimToolsStepper.Actions);
             Section(caps, labels, "SIM", SimToolsStepper.Chrome);
             caps.Append("Cursor");
@@ -156,8 +163,12 @@ namespace FulcrumSimTools
             string title = VoicePage ? "VOICE COMMANDS" : "SIMULATOR  keyboard + mouse";
             string last = "Camera: " + _camera() + "\nLast: " + (OperatorApi.LastResult.Length == 0 ? "-" : Clipped(OperatorApi.LastResult, 48));
 
+            Vec2 camCapsSize = Text.SizeLayout(camCaps.ToString(), _style);
+            Vec2 camLabelSize = Text.SizeLayout(camLabels.ToString(), _style);
             Vec2 capsSize = Text.SizeLayout(caps.ToString(), _style);
             Vec2 labelSize = Text.SizeLayout(labels.ToString(), _style);
+            float capsW = MathF.Max(camCapsSize.x, capsSize.x);
+            float camH = MathF.Max(camCapsSize.y, camLabelSize.y);
             Vec2 lastSize = Text.SizeLayout(last, _style);
 
             float pad = charH * 1.2f;
@@ -168,23 +179,36 @@ namespace FulcrumSimTools
             float waveH = charH * 3f;
             float micBlock = micRow + lineGap * 0.6f + waveH + lineGap * 0.6f + charH * 1.2f;
             // One width for both pages, so switching does not move the panel's edge.
-            float bodyW = MathF.Max(MathF.Max(capsSize.x + gap + labelSize.x, lastSize.x), VoiceWidth());
+            float bodyW = MathF.Max(MathF.Max(capsW + gap + MathF.Max(labelSize.x, camLabelSize.x), lastSize.x), VoiceWidth());
             float frameH = titleRow + lineGap + lineGap * 1.5f + micBlock;
             if (VoicePage) Scroll();
             float content = VoicePage ? VoiceHeight(bodyW, lineGap, 2f * _halfY * 0.94f - pad * 2f - frameH)
-                                      : MathF.Max(capsSize.y, labelSize.y) + lineGap + lastSize.y;
+                                      : camH + SliderRowH + lineGap * 1.5f + MathF.Max(capsSize.y, labelSize.y) + lineGap + lastSize.y;
             float bodyH = frameH + content;
             float w = bodyW + pad * 2f;
             float h = bodyH + pad * 2f;
 
-            Pose head = Input.Head;
-            _frame = Matrix.TR(head.position + head.Forward * Distance,
-                               head.orientation * Quat.FromAngles(0f, 180f, 0f));
+            if (_screen.On)
+            {
+                // Pinned to the window (MenuScreen): drawn before a camera that never moves.
+                Pose eye = MenuScreen.Eye;
+                _layer = MenuScreen.Layer;
+                _frame = Matrix.TR(eye.position + eye.Forward * Distance, eye.orientation * Quat.FromAngles(0f, 180f, 0f));
+            }
+            else
+            {
+                // In the world, where the shifted image (ImageShiftView) puts it back in place: the
+                // shift slides everything up by NdcShift half-heights, so the panel starts that much lower.
+                Pose head = ImageShiftView.Head;
+                _layer = RenderLayer.Layer0;
+                _frame = Matrix.TR(head.position + head.Forward * Distance - head.Up * (ImageShiftView.NdcShift * _halfY),
+                                   head.orientation * Quat.FromAngles(0f, 180f, 0f));
+            }
 
             // +X is the viewer's LEFT in this frame.
             float cx = _halfX - Gutter * _halfY / Distance - w * 0.5f;
             float cy = 0f;
-            Mesh.Quad.Draw(_panelMat, Matrix.TS(new Vec3(cx, cy, 0f), new Vec3(w, h, 1f)) * _frame, Panel);
+            Mesh.Quad.Draw(_panelMat, Matrix.TS(new Vec3(cx, cy, 0f), new Vec3(w, h, 1f)) * _frame, Panel, _layer);
             _panelRect = ToWindow(cx + w * 0.5f, cy + h * 0.5f, cx - w * 0.5f, cy - h * 0.5f);
 
             float left = cx + w * 0.5f - pad;
@@ -203,61 +227,60 @@ namespace FulcrumSimTools
             }
             else
             {
+                Put(camCaps.ToString(), left, y, Gold);
+                Put(camLabels.ToString(), left - capsW - gap, y, Ink);
+                y -= camH - _charH * 0.5f;
+                y = DrawHeightRow(left, y, bodyW) - lineGap * 1.5f - _charH * 0.5f;
                 Put(caps.ToString(), left, y, Gold);
-                Put(labels.ToString(), left - capsSize.x - gap, y, Ink);
+                Put(labels.ToString(), left - capsW - gap, y, Ink);
                 y -= MathF.Max(capsSize.y, labelSize.y) + lineGap;
                 Put(last, left, y, Dim);
                 y -= lastSize.y;
             }
             y -= lineGap * 1.5f;
             DrawMic(left, y, bodyW, micRow, waveH, lineGap);
-            DrawHeightSlider();
+            _screen.Draw(_fov());
         }
 
         // ------------------------------------------------------------------ the HEIGHT slider
 
-        /// <summary>A vertical slider at the window's right edge: drag it to raise or lower the camera.</summary>
-        private void DrawHeightSlider()
+        private float SliderRowH => _charH * 1.8f;
+
+        /// <summary>A row across the panel: HEIGHT, a track to drag along, the value. Returns the y
+        /// under it.</summary>
+        private float DrawHeightRow(float left, float y, float bodyW)
         {
-            float pad = _charH * 0.8f;
-            float labelW = Text.SizeLayout("HEIGHT", _style).x;
-            float w = labelW + pad * 2f;
-            float trackH = 2f * _halfY * 0.45f;
-            float h = trackH + _charH * 4.5f + pad * 2f;
-            // -X is the viewer's right in this frame.
-            float cx = -_halfX + Gutter * _halfY / Distance + w * 0.5f;
-            float cy = 0f;
-            Mesh.Quad.Draw(_panelMat, Matrix.TS(new Vec3(cx, cy, 0f), new Vec3(w, h, 1f)) * _frame, Panel);
-            _sliderRect = ToWindow(cx + w * 0.5f, cy + h * 0.5f, cx - w * 0.5f, cy - h * 0.5f);
+            float rowH = SliderRowH;
+            float cy = y - rowH * 0.5f;
+            Put("HEIGHT", left, cy + _charH * 0.5f, Gold);
+            float labelW = Text.SizeLayout("HEIGHT  ", _style).x;
+            float valueW = Text.SizeLayout("+40% ", _style).x;
+            float trackLeft = left - labelW;                 // +X is the viewer's left
+            float trackRight = left - bodyW + valueW;
+            float trackW = trackLeft - trackRight;
+            float trackT = _charH * 0.35f;
+            Mesh.Quad.Draw(_markMat, Matrix.TS(new Vec3((trackLeft + trackRight) * 0.5f, cy, 0.0005f), new Vec3(trackW, trackT, 1f)) * _frame, Key, _layer);
+            _sliderRect = ToWindow(trackLeft + _charH * 0.6f, y, trackRight - _charH * 0.6f, y - rowH);
+            var track = ToWindow(trackLeft, y, trackRight, y - rowH);
 
-            float top = cy + h * 0.5f - pad;
-            Text.Add("HEIGHT", Matrix.T(cx, top - _charH * 0.5f, 0.001f) * _frame, _style, Gold, Pivot.Center, Align.Center);
-            float trackTop = top - _charH * 1.8f;
-            float trackBottom = trackTop - trackH;
-            float trackW = _charH * 0.35f;
-            Mesh.Quad.Draw(_markMat, Matrix.TS(new Vec3(cx, (trackTop + trackBottom) * 0.5f, 0.0005f), new Vec3(trackW, trackH, 1f)) * _frame, Key);
-            _trackRect = ToWindow(cx + w * 0.5f, trackTop, cx - w * 0.5f, trackBottom);
-
-            // Drag: the thumb follows the mouse's height on the track.
             var press = Input.Key(StereoKit.Key.MouseLeft);
             if (press.IsJustActive() && Inside(_sliderRect, _mouse)) _dragging = true;
             if (!press.IsActive()) _dragging = false;
             if (_dragging)
             {
-                float t = Math.Clamp((_trackRect.B - _mouse.y) / MathF.Max(1f, _trackRect.B - _trackRect.T), 0f, 1f);
+                float t = Math.Clamp((_mouse.x - track.L) / MathF.Max(1f, track.R - track.L), 0f, 1f);
                 _setHeight(_minHeight + t * (_maxHeight - _minHeight));
             }
 
             float value = Math.Clamp(_height(), _minHeight, _maxHeight);
             float frac = (value - _minHeight) / (_maxHeight - _minHeight);
-            // The start height, as a tick.
-            float zeroY = trackBottom + trackH * (0f - _minHeight) / (_maxHeight - _minHeight);
-            Mesh.Quad.Draw(_dotMat, Matrix.TS(new Vec3(cx, zeroY, 0.0007f), new Vec3(trackW * 3f, _charH * 0.08f, 1f)) * _frame, Dim);
-            float thumbY = trackBottom + trackH * frac;
+            float zeroX = trackLeft - trackW * (0f - _minHeight) / (_maxHeight - _minHeight);
+            Mesh.Quad.Draw(_dotMat, Matrix.TS(new Vec3(zeroX, cy, 0.0007f), new Vec3(_charH * 0.08f, trackT * 3f, 1f)) * _frame, Dim, _layer);
+            float thumbX = trackLeft - trackW * frac;
             bool hot = _dragging || Inside(_sliderRect, _mouse);
-            Mesh.Quad.Draw(_dotMat, Matrix.TS(new Vec3(cx, thumbY, 0.0009f), new Vec3(_charH * 1.6f, _charH * 0.7f, 1f)) * _frame, hot ? Gold : Ink);
-
-            Text.Add($"{value:+0.00;-0.00;0.00} m", Matrix.T(cx, trackBottom - _charH * 1.2f, 0.001f) * _frame, _style, Ink, Pivot.Center, Align.Center);
+            Mesh.Quad.Draw(_dotMat, Matrix.TS(new Vec3(thumbX, cy, 0.0009f), new Vec3(_charH * 0.7f, _charH * 1.3f, 1f)) * _frame, hot ? Gold : Ink, _layer);
+            Text.Add($"{value * 100f:+0;-0;0}%", Matrix.T(left - bodyW, cy, 0.001f) * _frame, _style, Ink, Pivot.CenterRight, Align.CenterRight);
+            return y - rowH;
         }
 
         // ------------------------------------------------------------------ the VOICE page
@@ -410,7 +433,7 @@ namespace FulcrumSimTools
                 {
                     Put(r.Heading, left, textY, Gold);
                     Mesh.Quad.Draw(_markMat, Matrix.TS(new Vec3(left - rowW * 0.5f, ry - RowH + _charH * 0.05f, 0.0005f),
-                                                       new Vec3(rowW, _charH * 0.06f, 1f)) * _frame, Gold * new Color(1f, 1f, 1f, 0.35f));
+                                                       new Vec3(rowW, _charH * 0.06f, 1f)) * _frame, Gold * new Color(1f, 1f, 1f, 0.35f), _layer);
                 }
             }
             Scrollbar(left - width + barW, y, barW, _visible * Pitch - RowGap, rows.Count);
@@ -449,10 +472,10 @@ namespace FulcrumSimTools
         {
             if (total <= _visible) return;
             float cx = x - width * 0.5f;
-            Mesh.Quad.Draw(_markMat, Matrix.TS(new Vec3(cx, top - height * 0.5f, 0.0005f), new Vec3(width, height, 1f)) * _frame, Key);
+            Mesh.Quad.Draw(_markMat, Matrix.TS(new Vec3(cx, top - height * 0.5f, 0.0005f), new Vec3(width, height, 1f)) * _frame, Key, _layer);
             float thumbH = MathF.Max(_charH, height * _visible / total);
             float thumbTop = top - (height - thumbH) * _scroll / (total - _visible);
-            Mesh.Quad.Draw(_dotMat, Matrix.TS(new Vec3(cx, thumbTop - thumbH * 0.5f, 0.0007f), new Vec3(width, thumbH, 1f)) * _frame, Dim);
+            Mesh.Quad.Draw(_dotMat, Matrix.TS(new Vec3(cx, thumbTop - thumbH * 0.5f, 0.0007f), new Vec3(width, thumbH, 1f)) * _frame, Dim, _layer);
 
             var above = ToWindow(x, top, x - width, thumbTop);
             var below = ToWindow(x, thumbTop - thumbH, x - width, top - height);
@@ -486,13 +509,13 @@ namespace FulcrumSimTools
             SimVoice.CopyLevels(_levels);
             float step = width / _levels.Length;
             Mesh.Quad.Draw(_markMat, Matrix.TS(new Vec3(left - width * 0.5f, mid, 0.0005f),
-                                               new Vec3(width, charH * 0.08f, 1f)) * _frame, Off);
+                                               new Vec3(width, charH * 0.08f, 1f)) * _frame, Off, _layer);
             for (int i = 0; i < _levels.Length && on; i++)
             {
                 float h = MathF.Max(charH * 0.08f, MathF.Sqrt(Math.Clamp(_levels[i], 0f, 1f)) * waveH);
                 float x = left - step * (i + 0.5f);
                 Mesh.Quad.Draw(_markMat, Matrix.TS(new Vec3(x, mid, 0.0007f), new Vec3(step * 0.7f, h, 1f)) * _frame,
-                               _levels[i] > 0.9f ? Clip : Gold);
+                               _levels[i] > 0.9f ? Clip : Gold, _layer);
             }
 
             string heard = SimVoice.LastHeard.Length == 0 ? "Heard: -" : "Heard: " + Clipped(SimVoice.LastHeard, 40);
@@ -520,7 +543,7 @@ namespace FulcrumSimTools
 
             if (status is not CommandStatus s)
             {
-                Mesh.Quad.Draw(_markMat, Matrix.TS(new Vec3(cx, cy, 0.0005f), new Vec3(width, height, 1f)) * _frame, fill);
+                Mesh.Quad.Draw(_markMat, Matrix.TS(new Vec3(cx, cy, 0.0005f), new Vec3(width, height, 1f)) * _frame, fill, _layer);
                 Text.Add(label, Matrix.T(cx, cy, 0.001f) * _frame, _style, on ? Color.Black : Ink, Pivot.Center, Align.Center);
                 return;
             }
@@ -532,7 +555,7 @@ namespace FulcrumSimTools
             bool failed = s.State is CommandState.Error or CommandState.Refused or CommandState.Unregistered;
             float pressed = s.State == CommandState.Active ? 1f : s.State == CommandState.Idle ? 0f : fade;
             fill = Mix(fill, failed ? Clip : Gold, pressed);
-            Mesh.Quad.Draw(_markMat, Matrix.TS(new Vec3(cx, cy, 0.0005f), new Vec3(width, height, 1f)) * _frame, fill);
+            Mesh.Quad.Draw(_markMat, Matrix.TS(new Vec3(cx, cy, 0.0005f), new Vec3(width, height, 1f)) * _frame, fill, _layer);
             if (blocked && pressed < 0.5f) Outline(cx, cy, width, height, _charH * 0.06f, Muted * new Color(1f, 1f, 1f, 0.6f));
 
             // The state dot, at the left end: solid for idle, running, done and failed; hollow for
@@ -552,7 +575,7 @@ namespace FulcrumSimTools
                     CommandState.Error => Clip,
                     _ => Dim,
                 };
-                Mesh.Quad.Draw(_dotMat, Matrix.TS(new Vec3(dotX, cy, 0.0007f), new Vec3(d, d, 1f)) * _frame, dot);
+                Mesh.Quad.Draw(_dotMat, Matrix.TS(new Vec3(dotX, cy, 0.0007f), new Vec3(d, d, 1f)) * _frame, dot, _layer);
             }
 
             bool dark = pressed > 0.5f;
@@ -563,7 +586,7 @@ namespace FulcrumSimTools
             if (blocked && !dark)
             {
                 float lw = Text.SizeLayout(label, _style).x;
-                Mesh.Quad.Draw(_overMat, Matrix.TS(new Vec3(textX - lw * 0.5f, cy, 0.0011f), new Vec3(lw, _charH * 0.08f, 1f)) * _frame, Faint);
+                Mesh.Quad.Draw(_overMat, Matrix.TS(new Vec3(textX - lw * 0.5f, cy, 0.0011f), new Vec3(lw, _charH * 0.08f, 1f)) * _frame, Faint, _layer);
             }
             if (note.Length > 0 && noteRoom > _charH * 2f)
             {
@@ -576,10 +599,10 @@ namespace FulcrumSimTools
         /// <summary>A rectangle's outline, centred at (<paramref name="cx"/>, <paramref name="cy"/>).</summary>
         private void Outline(float cx, float cy, float w, float h, float t, Color color)
         {
-            Mesh.Quad.Draw(_dotMat, Matrix.TS(new Vec3(cx, cy + (h - t) * 0.5f, 0.0007f), new Vec3(w, t, 1f)) * _frame, color);
-            Mesh.Quad.Draw(_dotMat, Matrix.TS(new Vec3(cx, cy - (h - t) * 0.5f, 0.0007f), new Vec3(w, t, 1f)) * _frame, color);
-            Mesh.Quad.Draw(_dotMat, Matrix.TS(new Vec3(cx + (w - t) * 0.5f, cy, 0.0007f), new Vec3(t, h, 1f)) * _frame, color);
-            Mesh.Quad.Draw(_dotMat, Matrix.TS(new Vec3(cx - (w - t) * 0.5f, cy, 0.0007f), new Vec3(t, h, 1f)) * _frame, color);
+            Mesh.Quad.Draw(_dotMat, Matrix.TS(new Vec3(cx, cy + (h - t) * 0.5f, 0.0007f), new Vec3(w, t, 1f)) * _frame, color, _layer);
+            Mesh.Quad.Draw(_dotMat, Matrix.TS(new Vec3(cx, cy - (h - t) * 0.5f, 0.0007f), new Vec3(w, t, 1f)) * _frame, color, _layer);
+            Mesh.Quad.Draw(_dotMat, Matrix.TS(new Vec3(cx + (w - t) * 0.5f, cy, 0.0007f), new Vec3(t, h, 1f)) * _frame, color, _layer);
+            Mesh.Quad.Draw(_dotMat, Matrix.TS(new Vec3(cx - (w - t) * 0.5f, cy, 0.0007f), new Vec3(t, h, 1f)) * _frame, color, _layer);
         }
 
         /// <summary>Seconds a command's button takes to fade back once it has run.</summary>

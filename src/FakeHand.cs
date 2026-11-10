@@ -75,7 +75,7 @@ namespace FulcrumSimTools
 
         /// <summary>Drives the hand while <paramref name="held"/>; clears the override on release.</summary>
         /// <param name="wheel">False while the wheel belongs to something else (the menu's list).</param>
-        public void Step(bool held, bool wheel)
+        public void Step(bool held, bool wheel, float fovDegrees)
         {
             if (!held || !SkInput.Mouse.available)
             {
@@ -108,8 +108,8 @@ namespace FulcrumSimTools
 
             // Square to the view. A pinching hand keeps the point between thumb and index tips on the
             // mouse ray; a poking hand keeps the index tip there, pushed along the ray on a press.
-            Quat facing = SkInput.Head.orientation;
-            Ray ray = SkInput.Mouse.Ray;
+            Quat facing = ImageShiftView.Head.orientation;
+            Ray ray = ImageShiftView.MouseRay(fovDegrees);
             Vec3 cursor = ray.position + ray.direction.Normalized * (_depth + PokeMeters * _push);
             Vec3 anchor = poke ? _joints[9].position : (_joints[4].position + _joints[9].position) * 0.5f;
             Vec3 origin = cursor - facing * anchor;

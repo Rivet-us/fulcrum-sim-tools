@@ -20,7 +20,7 @@ namespace FulcrumSimTools
             if (Keys.Pressed(Key.G)) Visible = !Visible;
             if (!Visible) return;
 
-            Pose head = StereoKit.Input.Head;
+            Pose head = ImageShiftView.Head;
             Vec3 forward = head.Forward;
             Vec3 up = Vec3.Up - forward * Vec3.Dot(forward, Vec3.Up);
             if (up.LengthSq > 1e-8f)
