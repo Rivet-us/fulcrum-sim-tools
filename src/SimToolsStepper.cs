@@ -112,6 +112,7 @@ namespace FulcrumSimTools
             _flycam.Step(wheel: !overMenu && !handHeld, leftButton: !handHeld && !onSlider);
             _shift.Resolve();   // this frame's head, for everything placed below
             _hand.Step(handHeld, wheel: !overMenu, _flycam.Fov);
+            MouseCursor.SetHand(_hand.Active && FakeHand.PokeStyle);
             if (_wasMoving && !moving) SimToolsBootstrap.Log("camera " + _flycam.Describe());
             _wasMoving = moving;
 

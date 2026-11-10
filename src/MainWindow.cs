@@ -56,7 +56,8 @@ namespace FulcrumSimTools
             return $"window: moved to primary work area at {x},{y} size {w}x{h} (was {cur.Left},{cur.Top} {cur.Right - cur.Left}x{cur.Bottom - cur.Top}), foreground={fg}";
         }
 
-        private static IntPtr Find()
+        /// <summary>This process's main window, or zero before it exists.</summary>
+        public static IntPtr Find()
         {
             uint self = (uint)Environment.ProcessId;
             IntPtr found = IntPtr.Zero;

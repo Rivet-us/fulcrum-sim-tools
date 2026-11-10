@@ -65,7 +65,7 @@ namespace FulcrumSimTools
 
         public string Describe() => Active ? $"hand {_depth:0.00} m{(_pinch > 0.5f ? " pinched" : "")}{(_push > 0.5f ? " poked" : "")}{(PokeStyle ? " (poke)" : "")}" : "hand off";
 
-        private static bool PokeStyle => AppContext.GetData(PressStyleKey) as string == "poke";
+        public static bool PokeStyle => AppContext.GetData(PressStyleKey) as string == "poke";
 
         /// <summary>The app asked how the hand should press, so it reads hands: give it only this one.</summary>
         private static bool OwnsHand => AppContext.GetData(PressStyleKey) is string;
