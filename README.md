@@ -22,11 +22,11 @@ On attach the window moves to the primary monitor's work area and takes focus.
 | E / Q | Rise / descend |
 | Shift + move keys | Sprint |
 | Right-drag, or left-drag past 5 px | Look |
-| Wheel / middle click | Zoom / reset zoom |
+| Wheel | Zoom |
 | Hold Shift | Fake right hand on the mouse (see Fake hand) |
-| Shift + wheel / middle click | Hand farther or nearer / back to 0.45 m |
+| Shift + wheel | Hand farther or nearer |
 | Shift + left press | Pinch; hold and move the mouse to drag what it grabbed |
-| Home | Reset view |
+| Middle click / Home | Everything back to the start: position, look, zoom, hand at 0.45 m |
 | Left click (no drag) / X | `SelectResource` (gazed tile) |
 | N / PageDown | `NextStep` |
 | B / PageUp | `PrevStep` |

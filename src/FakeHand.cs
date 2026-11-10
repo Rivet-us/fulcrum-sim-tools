@@ -1,5 +1,6 @@
 // Shift-held simulated hand, after MRTK3's input simulation: the hand follows the mouse, the wheel
-// moves it toward / away from the camera, and a left press pinches.
+// moves it toward / away from the camera, and a left press pinches, or pokes forward when the app
+// asks for that (AppContext "Fulcrum.Simulator.HandPress" = "poke").
 using System;
 using StereoKit;
 using SkInput = StereoKit.Input;
@@ -14,6 +15,14 @@ namespace FulcrumSimTools
         public const float MaxDepth = 1.5f;
         public const float DepthPerNotch = 0.03f;
         private const float PinchPerSecond = 12f;
+
+        /// <summary>AppContext key an app sets to "poke" to have a press push the index tip forward
+        /// instead of pinching.</summary>
+        public const string PressStyleKey = "Fulcrum.Simulator.HandPress";
+
+        /// <summary>How far a poke press pushes the index tip along the mouse ray.</summary>
+        public const float PokeMeters = 0.05f;
+
 
         // Palm space: +Y along the fingers, +Z out of the back of the hand (toward the viewer), -X toward
         // the thumb. That is a right hand held up with its palm facing away, as MRTK shows it.
@@ -48,10 +57,13 @@ namespace FulcrumSimTools
         private readonly HandJoint[] _joints = new HandJoint[25];
         private float _depth = StartDepth;
         private float _pinch;
+        private float _push;
 
         public bool Active { get; private set; }
 
-        public string Describe() => Active ? $"hand {_depth:0.00} m{(_pinch > 0.5f ? " pinched" : "")}" : "hand off";
+        public string Describe() => Active ? $"hand {_depth:0.00} m{(_pinch > 0.5f ? " pinched" : "")}{(_push > 0.5f ? " poked" : "")}{(PokeStyle ? " (poke)" : "")}" : "hand off";
+
+        private static bool PokeStyle => AppContext.GetData(PressStyleKey) as string == "poke";
 
         /// <summary>Drives the hand while <paramref name="held"/>; clears the override on release.</summary>
         /// <param name="wheel">False while the wheel belongs to something else (the menu's list).</param>
@@ -68,26 +80,29 @@ namespace FulcrumSimTools
                 SimToolsBootstrap.Log($"hand: on, {_depth:0.00} m");
             }
 
-            if (SkInput.Key(Key.MouseCenter).IsJustActive()) _depth = StartDepth;
-            else if (wheel && SkInput.Mouse.scrollChange != 0f)
+            if (wheel && SkInput.Mouse.scrollChange != 0f)
                 _depth = Math.Clamp(_depth + SkInput.Mouse.scrollChange / 120f * DepthPerNotch, MinDepth, MaxDepth);
 
+            bool poke = PokeStyle;
             float target = SkInput.Key(Key.MouseLeft).IsActive() ? 1f : 0f;
             if (SkInput.Key(Key.MouseLeft).IsJustActive() || SkInput.Key(Key.MouseLeft).IsJustInactive())
             {
                 Hand h = SkInput.Hand(Side);
-                SimToolsBootstrap.Log($"hand: {(target > 0f ? "pinch" : "release")} (pinch was {h.IsPinched}, tracked {h.IsTracked})");
+                SimToolsBootstrap.Log($"hand: {(target > 0f ? (poke ? "poke" : "pinch") : "release")} (pinch was {h.IsPinched}, tracked {h.IsTracked})");
             }
             float stepMax = PinchPerSecond * Time.Stepf;
-            _pinch += Math.Clamp(target - _pinch, -stepMax, stepMax);
+            _pinch += Math.Clamp((poke ? 0f : target) - _pinch, -stepMax, stepMax);
+            _push  += Math.Clamp((poke ? target : 0f) - _push, -stepMax, stepMax);
 
             BuildPalmSpace(_pinch);
 
-            // Square to the view, with the point between thumb and index tips on the mouse ray.
+            // Square to the view. A pinching hand keeps the point between thumb and index tips on the
+            // mouse ray; a poking hand keeps the index tip there, pushed along the ray on a press.
             Quat facing = SkInput.Head.orientation;
             Ray ray = SkInput.Mouse.Ray;
-            Vec3 cursor = ray.position + ray.direction.Normalized * _depth;
-            Vec3 origin = cursor - facing * ((_joints[4].position + _joints[9].position) * 0.5f);
+            Vec3 cursor = ray.position + ray.direction.Normalized * (_depth + PokeMeters * _push);
+            Vec3 anchor = poke ? _joints[9].position : (_joints[4].position + _joints[9].position) * 0.5f;
+            Vec3 origin = cursor - facing * anchor;
 
             for (int i = 0; i < _joints.Length; i++)
             {
@@ -96,6 +111,9 @@ namespace FulcrumSimTools
             }
             SkInput.HandOverride(Side, _joints);
         }
+
+        /// <summary>Back to the starting depth.</summary>
+        public void ResetDepth() => _depth = StartDepth;
 
         public void Release(string why = "shutdown")
         {

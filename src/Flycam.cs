@@ -92,8 +92,7 @@ namespace FulcrumSimTools
         private void Zoom()
         {
             float fov = Fov;
-            if (SkInput.Key(Key.MouseCenter).IsJustActive()) fov = DefaultFovDegrees;
-            else if (SkInput.Mouse.available && SkInput.Mouse.scrollChange != 0f)
+            if (SkInput.Mouse.available && SkInput.Mouse.scrollChange != 0f)
                 fov *= MathF.Pow(ZoomPerNotch, SkInput.Mouse.scrollChange / 120f);
             SetFov(Math.Clamp(fov, MinFovDegrees, MaxFovDegrees));
         }

@@ -18,11 +18,11 @@ namespace FulcrumSimTools
             new("E / Q", "Rise / descend", Array.Empty<Key>()),
             new("Shift + move", "Sprint", Array.Empty<Key>()),
             new("R-drag / L-drag", "Look", Array.Empty<Key>()),
-            new("Wheel / M-click", "Zoom / reset zoom", Array.Empty<Key>()),
+            new("Wheel", "Zoom", Array.Empty<Key>()),
             new("Hold Shift", "Fake hand on the mouse", Array.Empty<Key>()),
-            new("Shift + wheel / M-click", "Hand depth / reset", Array.Empty<Key>()),
+            new("Shift + wheel", "Hand depth", Array.Empty<Key>()),
             new("Shift + L-press", "Pinch (hold to grab)", Array.Empty<Key>()),
-            new("Home", "Reset view", new[] { Key.Home }),
+            new("M-click / Home", "Reset view, zoom and hand", new[] { Key.MouseCenter, Key.Home }),
         };
 
         public static readonly Binding[] Actions =
@@ -88,7 +88,13 @@ namespace FulcrumSimTools
             if (Keys.Pressed(Key.M)) MouseCursor.Toggle();
             MouseCursor.Apply();
 
-            if (Keys.Pressed(Key.Home)) _flycam.ResetView();
+            if (Keys.Pressed(Key.Home) || Keys.Pressed(Key.MouseCenter))
+            {
+                // Everything back to the start: position, look, zoom and the hand's depth.
+                _flycam.ResetView();
+                _hand.ResetDepth();
+                SimToolsBootstrap.Log("reset: camera " + _flycam.Describe() + ", hand depth " + FakeHand.StartDepth.ToString("0.00") + " m");
+            }
             bool moving = Keys.Held(Key.W) || Keys.Held(Key.A) || Keys.Held(Key.S) || Keys.Held(Key.D) || Keys.Held(Key.E) || Keys.Held(Key.Q)
                        || Keys.Held(Key.Up) || Keys.Held(Key.Down) || Keys.Held(Key.Left) || Keys.Held(Key.Right)
                        || Keys.Held(Key.MouseRight);
