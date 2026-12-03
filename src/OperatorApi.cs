@@ -15,23 +15,27 @@ namespace FulcrumSimTools
 
         public static string LastResult { get; private set; } = string.Empty;
 
-        public static void Send(string actionId)
+        public static void Send(string actionId) =>
+            Post("/api/action", "{\"actionId\":\"" + actionId + "\",\"payload\":{}}", actionId);
+
+        /// <summary>A POST to another of the page's routes, e.g. /api/call/mute.</summary>
+        public static void Post(string path, string json = "{}", string? name = null)
         {
-            LastResult = actionId + " ...";
+            name ??= path;
+            LastResult = name + " ...";
             _ = Task.Run(async () =>
             {
                 string line;
                 try
                 {
-                    var body = new StringContent(
-                        "{\"actionId\":\"" + actionId + "\",\"payload\":{}}", Encoding.UTF8, "application/json");
-                    using HttpResponseMessage resp = await Http.PostAsync(BaseUrl + "/api/action", body).ConfigureAwait(false);
+                    var body = new StringContent(json, Encoding.UTF8, "application/json");
+                    using HttpResponseMessage resp = await Http.PostAsync(BaseUrl + path, body).ConfigureAwait(false);
                     string text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-                    line = $"{actionId} -> {(int)resp.StatusCode} {Trim(text)}";
+                    line = $"{name} -> {(int)resp.StatusCode} {Trim(text)}";
                 }
                 catch (Exception ex)
                 {
-                    line = $"{actionId} -> {ex.GetType().Name}: {ex.Message}";
+                    line = $"{name} -> {ex.GetType().Name}: {ex.Message}";
                 }
                 LastResult = line;
                 SimToolsBootstrap.Log("action " + line);

@@ -39,6 +39,37 @@ On attach the window moves to the primary monitor's work area and takes focus.
 | H | Show / hide this menu |
 | G | Show / hide the gaze dot (white, on the head ray tilted 3° down: where the app scores gaze) |
 | L, or click the panel's MIC button | Microphone on / off (see Voice) |
+| J | Headset (call audio device) on / off |
+| O | Workbench link: up, then no hello ack (Connecting), then offline (Device offline), then up |
+| R | Workbench starts a call (invite) / ends it (bye) |
+| Y | Supervisor mute on / off (muteState) |
+| U | Operator mic mute: the puck page's Mute, `POST /api/call/mute` |
+| I | Operator ends the call: the puck page's End Call, `POST /api/call/end` |
+| F | Workbench drops the socket once (clears a pending request; the device re-registers) |
+
+## Fake Workbench (Remote Assist)
+
+`src\FakeWorkbench*.cs` stand in for Workbench's Remote Assist signaling, in process, so the real
+`RemoteAssistClient` and the Remote Expert card run against it with no network. With `FLEET_SIM=1`
+it hands the app its platform seam (`Program.ConfigurePlatform`): the socket factory, a credential,
+a media peer that answers offers and confirms mute without real media, and the headset flag (J).
+Off with `SIM_FAKE_WORKBENCH=0`, and off when `WB_SIM_ROBOT` or `WB_DESKTOP_PAD` configures the
+platform. `SIM_HEADSET=0` starts with no headset.
+
+- `remote-assist.json` in `%TEMP%\workbench-operator` is switched on with
+  `wss://127.0.0.1:9/sim-fake-workbench` (nothing connects to it). The original is kept beside it
+  as `remote-assist.json.sim-backup` and put back on exit. A killed run leaves the backup; the next
+  start of a worktree with sim-tools installed restores it, with or without `FLEET_SIM`.
+- Unless `WB_SESSIONS_PATH` is set, a fresh session (checklist in slot 1, Remote Assist in slot 2)
+  is written to `%TEMP%\fulcrum-sim-ra\sessions` and `WB_SESSIONS_PATH` pointed at it. With it set,
+  any session with a `remote-assist` slot talks to the fake.
+- Selecting the card (gaze click, X, or the puck board) and the call-anyway keys are the app's own.
+
+Getting to each card state: select for Requested; J then select for the call-anyway question; R for
+a call (J first for one-way); U, Y or both for the mute lines; R or I to end it. Back to Connected
+after offline takes up to 15 s, the client's own reconnect backoff. Workbench has no message that
+declines a request (devices ignore `presenceChanged`), so F, a dropped socket, is how Workbench
+clears one short of calling.
 
 ## Fake hand
 

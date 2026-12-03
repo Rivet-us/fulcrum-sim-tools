@@ -23,10 +23,18 @@ if ((Test-Path $user) -and ((Get-Content -Raw $user) -notmatch $marker)) {
     throw "$user exists and was not written by $marker; merge by hand"
 }
 
+# Optional seams that only some branches have; each one found defines a constant.
+$defines = @()
+$hudSrc = Join-Path $Worktree 'src\OperatorSK'
+if (Get-ChildItem $hudSrc -Recurse -Filter *.cs | Select-String -List -SimpleMatch 'interface ISpeakerControl') { $defines += 'SIM_SPEAKER' }
+if ((Get-ChildItem $hudSrc -Recurse -Filter *.cs | Select-String -List -SimpleMatch 'Func<Fulcrum.Operator.Whep.IWhepPeer?>? WhepPeerFactory') -and
+    (Get-ChildItem $hudSrc -Recurse -Filter *.cs | Select-String -List -SimpleMatch 'public const string OverrideFolder = "arle-demo"')) { $defines += 'SIM_ROBOT_CAMERAS' }
+$defineXml = if ($defines) { "  <PropertyGroup><DefineConstants>`$(DefineConstants);$($defines -join ';')</DefineConstants></PropertyGroup>`n" } else { '' }
+
 $xml = @"
 <Project>
   <!-- ${marker}: local-only simulator chrome, desktop head only. Remove with install.ps1 -Uninstall. -->
-  <ItemGroup>
+$defineXml  <ItemGroup>
     <Compile Include="$src\**\*.cs" Link="SimTools\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
