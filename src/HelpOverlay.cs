@@ -156,12 +156,19 @@ namespace FulcrumSimTools
             var caps = new StringBuilder();
             var labels = new StringBuilder();
             Section(caps, labels, "OPERATOR (POST /api/action)", SimToolsStepper.Actions);
+#if !SIM_NO_WORKBENCH
+            if (FakeWorkbench.Instance != null) Section(caps, labels, "REMOTE ASSIST (fake Workbench)", SimToolsStepper.Workbench);
+#endif
             Section(caps, labels, "SIM", SimToolsStepper.Chrome);
             caps.Append("Cursor");
             labels.Append(MouseCursor.Visible ? "shown" : "hidden");
 
             string title = VoicePage ? "VOICE COMMANDS" : "SIMULATOR  keyboard + mouse";
-            string last = "Camera: " + _camera() + "\nLast: " + (OperatorApi.LastResult.Length == 0 ? "-" : Clipped(OperatorApi.LastResult, 48));
+            string last = "Camera: " + _camera() + "\nLast: " + (OperatorApi.LastResult.Length == 0 ? "-" : Clipped(OperatorApi.LastResult, 48))
+#if !SIM_NO_WORKBENCH
+                          + (FakeWorkbench.Instance is { } wb ? "\nWorkbench: " + wb.Describe() : "")
+#endif
+                          ;
 
             Vec2 camCapsSize = Text.SizeLayout(camCaps.ToString(), _style);
             Vec2 camLabelSize = Text.SizeLayout(camLabels.ToString(), _style);
@@ -183,7 +190,7 @@ namespace FulcrumSimTools
             float frameH = titleRow + lineGap + lineGap * 1.5f + micBlock;
             if (VoicePage) Scroll();
             float content = VoicePage ? VoiceHeight(bodyW, lineGap, 2f * _halfY * 0.94f - pad * 2f - frameH)
-                                      : camH + SliderRowH + lineGap * 1.5f + MathF.Max(capsSize.y, labelSize.y) + lineGap + lastSize.y;
+                                      : camH + SliderRowH + PilotRowH + lineGap * 1.5f + MathF.Max(capsSize.y, labelSize.y) + lineGap + lastSize.y;
             float bodyH = frameH + content;
             float w = bodyW + pad * 2f;
             float h = bodyH + pad * 2f;
@@ -230,7 +237,8 @@ namespace FulcrumSimTools
                 Put(camCaps.ToString(), left, y, Gold);
                 Put(camLabels.ToString(), left - capsW - gap, y, Ink);
                 y -= camH - _charH * 0.5f;
-                y = DrawHeightRow(left, y, bodyW) - lineGap * 1.5f - _charH * 0.5f;
+                y = DrawHeightRow(left, y, bodyW);
+                y = DrawPilotRow(left, y, bodyW) - lineGap * 1.5f - _charH * 0.5f;
                 Put(caps.ToString(), left, y, Gold);
                 Put(labels.ToString(), left - capsW - gap, y, Ink);
                 y -= MathF.Max(capsSize.y, labelSize.y) + lineGap;
@@ -240,6 +248,19 @@ namespace FulcrumSimTools
             y -= lineGap * 1.5f;
             DrawMic(left, y, bodyW, micRow, waveH, lineGap);
             _screen.Draw(_fov());
+        }
+
+        // ------------------------------------------------------------------ the PILOT MODE button
+
+        private float PilotRowH => _charH * 2.2f;
+
+        /// <summary>A full-width button: the console's Pilot Mode, gold while it is on. Returns the y under it.</summary>
+        private float DrawPilotRow(float left, float y, float bodyW)
+        {
+            float top = y - _charH * 0.2f;
+            bool on = SimPilot.On;
+            Button(on ? "PILOT MODE  ON" : "PILOT MODE  OFF", left, top, bodyW, PilotRowH - _charH * 0.4f, on, SimPilot.Toggle);
+            return y - PilotRowH;
         }
 
         // ------------------------------------------------------------------ the HEIGHT slider

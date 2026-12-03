@@ -44,6 +44,20 @@ namespace FulcrumSimTools
             new("G", "Gaze dot", new[] { Key.G }),
             new("L / mic button", "Microphone on / off", new[] { Key.L }),
             new("K / VOICE button", "Voice command buttons", new[] { Key.K }),
+            new("Z / PILOT button", "Pilot mode on / off", new[] { Key.Z }),
+        };
+
+        /// <summary>The in-process Workbench (FakeWorkbench.cs) and the headset; U and I are the
+        /// puck page's own Mute and End Call routes.</summary>
+        public static readonly Binding[] Workbench =
+        {
+            new("J", "Headset on / off", new[] { Key.J }),
+            new("O", "Link: up > no ack > offline", new[] { Key.O }),
+            new("R", "Workbench starts / ends call", new[] { Key.R }),
+            new("Y", "Supervisor mute", new[] { Key.Y }),
+            new("U", "Operator mic mute (/api/call/mute)", new[] { Key.U }),
+            new("I", "Operator ends call (/api/call/end)", new[] { Key.I }),
+            new("F", "Workbench drops link once", new[] { Key.F }),
         };
 
         private readonly Flycam _flycam = new();
@@ -123,7 +137,20 @@ namespace FulcrumSimTools
                 if (!taken) OperatorApi.Send("SelectResource");
             }
             if (Keys.Pressed(Key.L)) SimVoice.Toggle();
+            if (Keys.Pressed(Key.Z)) SimPilot.Toggle();
             if (Keys.Pressed(Key.K)) _overlay?.ToggleVoicePage();
+#if !SIM_NO_WORKBENCH
+            if (FakeWorkbench.Instance is { } workbench)
+            {
+                if (Keys.Pressed(Key.J)) SimHeadset.Instance?.Toggle();
+                if (Keys.Pressed(Key.O)) workbench.CycleLink();
+                if (Keys.Pressed(Key.R)) workbench.ToggleCall();
+                if (Keys.Pressed(Key.Y)) workbench.ToggleSupervisorMute();
+                if (Keys.Pressed(Key.F)) workbench.DropOnce();
+            }
+#endif
+            if (Keys.Pressed(Key.U)) OperatorApi.Post("/api/call/mute");
+            if (Keys.Pressed(Key.I)) OperatorApi.Post("/api/call/end");
             foreach (Binding b in Actions)
                 if (b.ActionId != null && Array.Exists(b.Keys, Keys.Pressed))
                     OperatorApi.Send(b.ActionId);
