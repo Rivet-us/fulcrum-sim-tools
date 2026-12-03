@@ -3,3 +3,6 @@ voice/.venv/
 voice/models/
 __pycache__/
 *.pyc
+maprender/node_modules/
+maprender/dump
+maprender/last.*
