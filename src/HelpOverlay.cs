@@ -190,7 +190,7 @@ namespace FulcrumSimTools
             float frameH = titleRow + lineGap + lineGap * 1.5f + micBlock;
             if (VoicePage) Scroll();
             float content = VoicePage ? VoiceHeight(bodyW, lineGap, 2f * _halfY * 0.94f - pad * 2f - frameH)
-                                      : camH + SliderRowH + PilotRowH + lineGap * 1.5f + MathF.Max(capsSize.y, labelSize.y) + lineGap + lastSize.y;
+                                      : camH + SliderRowH + PilotRowH * 2f + lineGap * 1.5f + MathF.Max(capsSize.y, labelSize.y) + lineGap + lastSize.y;
             float bodyH = frameH + content;
             float w = bodyW + pad * 2f;
             float h = bodyH + pad * 2f;
@@ -238,7 +238,8 @@ namespace FulcrumSimTools
                 Put(camLabels.ToString(), left - capsW - gap, y, Ink);
                 y -= camH - _charH * 0.5f;
                 y = DrawHeightRow(left, y, bodyW);
-                y = DrawPilotRow(left, y, bodyW) - lineGap * 1.5f - _charH * 0.5f;
+                y = DrawPilotRow(left, y, bodyW);
+                y = DrawDemoRow(left, y, bodyW) - lineGap * 1.5f - _charH * 0.5f;
                 Put(caps.ToString(), left, y, Gold);
                 Put(labels.ToString(), left - capsW - gap, y, Ink);
                 y -= MathF.Max(capsSize.y, labelSize.y) + lineGap;
@@ -260,6 +261,19 @@ namespace FulcrumSimTools
             float top = y - _charH * 0.2f;
             bool on = SimPilot.On;
             Button(on ? "PILOT MODE  ON" : "PILOT MODE  OFF", left, top, bodyW, PilotRowH - _charH * 0.4f, on, SimPilot.Toggle);
+            return y - PilotRowH;
+        }
+
+        // ------------------------------------------------------------------ the demo buttons
+
+        /// <summary>Two half-width buttons: the home menu's TAK Demo and ARLE Demo. Returns the y under them.</summary>
+        private float DrawDemoRow(float left, float y, float bodyW)
+        {
+            float top = y - _charH * 0.2f;
+            float h = PilotRowH - _charH * 0.4f;
+            float half = (bodyW - _charH * 0.6f) * 0.5f;
+            Button("TAK DEMO", left, top, half, h, false, () => OperatorApi.Post("/api/session/tak", name: "TAK Demo"));
+            Button("ARLE DEMO", left - half - _charH * 0.6f, top, half, h, false, () => OperatorApi.Post("/api/session/arle", name: "ARLE Demo"));
             return y - PilotRowH;
         }
 
